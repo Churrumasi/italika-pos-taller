@@ -33,6 +33,8 @@ export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [page, setPage] = useState<PageId>("dashboard");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
   const [email, setEmail] = useState("admin@svas.local");
   const [password, setPassword] = useState("Admin123!");
 
@@ -42,6 +44,7 @@ export function App() {
     setUser(null);
     setPage("dashboard");
     setError("");
+    setNotice("");
   }, []);
 
   useEffect(() => {
@@ -55,6 +58,8 @@ export function App() {
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
     setError("");
+    setNotice("");
+    setLoggingIn(true);
     try {
       const res = await api.login(email, password);
       localStorage.setItem(TOKEN_KEY, res.token);
@@ -63,6 +68,8 @@ export function App() {
       setPage("dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error de autenticación.");
+    } finally {
+      setLoggingIn(false);
     }
   }
 
@@ -99,9 +106,10 @@ export function App() {
             <button
               className="btn primary"
               type="submit"
+              disabled={loggingIn}
               style={{ width: "100%" }}
             >
-              Entrar al sistema
+              {loggingIn ? "Verificando..." : "Entrar al sistema"}
             </button>
           </form>
           <div className="demo-pills">
@@ -200,6 +208,7 @@ export function App() {
                   className={page === item.id ? "active" : ""}
                   onClick={() => {
                     setError("");
+                    setNotice("");
                     setPage(item.id);
                   }}
                 >
@@ -210,31 +219,59 @@ export function App() {
         </aside>
         <main>
           {error ? <div className="alert error no-print">{error}</div> : null}
+          {notice ? (
+            <div className="alert success no-print">{notice}</div>
+          ) : null}
 
           {page === "dashboard" ? (
-            <DashboardPage token={token} user={user} />
+            <DashboardPage token={token} user={user} onError={setError} />
           ) : null}
           {page === "catalog" && can(user, "catalog:read") ? (
-            <CatalogPage token={token} user={user} onError={setError} />
+            <CatalogPage
+              token={token}
+              user={user}
+              onError={setError}
+              onNotice={setNotice}
+            />
           ) : null}
           {page === "sales" && can(user, "sales:read") ? (
-            <SalesPage token={token} user={user} onError={setError} />
+            <SalesPage
+              token={token}
+              user={user}
+              onError={setError}
+              onNotice={setNotice}
+            />
           ) : null}
           {page === "payments" && can(user, "payments:read") ? (
-            <PaymentsPage token={token} user={user} onError={setError} />
+            <PaymentsPage
+              token={token}
+              user={user}
+              onError={setError}
+              onNotice={setNotice}
+            />
           ) : null}
           {page === "work" && can(user, "work:read_all", "work:read_own") ? (
-            <WorkOrdersPage token={token} user={user} onError={setError} />
+            <WorkOrdersPage
+              token={token}
+              user={user}
+              onError={setError}
+              onNotice={setNotice}
+            />
           ) : null}
           {page === "commissions" &&
           can(user, "commissions:read_all", "commissions:read_own") ? (
-            <CommissionsPage token={token} user={user} onError={setError} />
+            <CommissionsPage
+              token={token}
+              user={user}
+              onError={setError}
+              onNotice={setNotice}
+            />
           ) : null}
           {page === "reports" && can(user, "reports:read") ? (
             <ReportsPage token={token} onError={setError} />
           ) : null}
           {page === "users" && can(user, "users:manage") ? (
-            <UsersPage token={token} onError={setError} />
+            <UsersPage token={token} onError={setError} onNotice={setNotice} />
           ) : null}
         </main>
       </div>

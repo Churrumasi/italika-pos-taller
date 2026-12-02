@@ -5,9 +5,11 @@ import * as api from "../api.js";
 export function UsersPage({
   token,
   onError,
+  onNotice,
 }: {
   token: string;
   onError: (msg: string) => void;
+  onNotice: (msg: string) => void;
 }) {
   const [users, setUsers] = useState<UserDTO[]>([]);
   const [name, setName] = useState("");
@@ -15,6 +17,8 @@ export function UsersPage({
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>("SECRETARIA");
   const [phone, setPhone] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmToggle, setConfirmToggle] = useState<UserDTO | null>(null);
 
   const load = useCallback(async () => {
     const res = await api.listUsers(token);
@@ -30,14 +34,19 @@ export function UsersPage({
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
     onError("");
+    onNotice("");
+    setSubmitting(true);
     try {
-      await api.createUser(token, {
+      const res = await api.createUser(token, {
         nombre: name,
         email,
         password,
         rol: role,
         telefono: phone,
       });
+      onNotice(
+        `Usuario "${res.user.nombre}" (${res.user.rol}) registrado correctamente.`,
+      );
       setName("");
       setEmail("");
       setPassword("");
@@ -45,18 +54,31 @@ export function UsersPage({
       await load();
     } catch (err) {
       onError(err instanceof Error ? err.message : "No se pudo crear usuario.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
-  async function handleToggle(u: UserDTO) {
+  async function handleConfirmToggle() {
+    if (!confirmToggle) return;
     onError("");
+    onNotice("");
+    setSubmitting(true);
     try {
-      await api.updateUserPermissions(token, u.id, { activo: !u.activo });
+      const res = await api.updateUserPermissions(token, confirmToggle.id, {
+        activo: !confirmToggle.activo,
+      });
+      onNotice(
+        `Usuario "${res.user.nombre}" marcado como ${res.user.activo ? "Activo" : "Inactivo"}.`,
+      );
+      setConfirmToggle(null);
       await load();
     } catch (err) {
       onError(
         err instanceof Error ? err.message : "Error actualizando usuario.",
       );
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -127,12 +149,39 @@ export function UsersPage({
             </div>
           </div>
           <div style={{ marginTop: 12 }}>
-            <button type="submit" className="btn primary">
-              Crear usuario
+            <button type="submit" className="btn primary" disabled={submitting}>
+              {submitting ? "Creando..." : "Crear usuario"}
             </button>
           </div>
         </form>
       </div>
+
+      {confirmToggle ? (
+        <div className="confirm-bar">
+          <span>
+            ¿Confirmas <b>{confirmToggle.activo ? "desactivar" : "activar"}</b>{" "}
+            al usuario <b>{confirmToggle.nombre}</b> ({confirmToggle.email})?
+          </span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              type="button"
+              className="btn primary small"
+              disabled={submitting}
+              onClick={handleConfirmToggle}
+            >
+              {submitting ? "Aplicando..." : "Confirmar"}
+            </button>
+            <button
+              type="button"
+              className="btn small"
+              disabled={submitting}
+              onClick={() => setConfirmToggle(null)}
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="panel">
         <h2>Usuarios registrados</h2>
@@ -149,32 +198,40 @@ export function UsersPage({
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
-                <tr key={u.id}>
-                  <td>
-                    <b>{u.nombre}</b>
-                  </td>
-                  <td>{u.email}</td>
-                  <td>
-                    <span className="badge blue">{u.rol}</span>
-                  </td>
-                  <td>{u.permisosEfectivos.length} activos</td>
-                  <td>
-                    <span className={`badge ${u.activo ? "green" : "red"}`}>
-                      {u.activo ? "Activo" : "Inactivo"}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn small"
-                      onClick={() => handleToggle(u)}
-                    >
-                      {u.activo ? "Desactivar" : "Activar"}
-                    </button>
+              {users.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="empty-state">
+                    No hay usuarios registrados en el sistema.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                users.map((u) => (
+                  <tr key={u.id}>
+                    <td>
+                      <b>{u.nombre}</b>
+                    </td>
+                    <td>{u.email}</td>
+                    <td>
+                      <span className="badge blue">{u.rol}</span>
+                    </td>
+                    <td>{u.permisosEfectivos.length} activos</td>
+                    <td>
+                      <span className={`badge ${u.activo ? "green" : "red"}`}>
+                        {u.activo ? "Activo" : "Inactivo"}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn small"
+                        onClick={() => setConfirmToggle(u)}
+                      >
+                        {u.activo ? "Desactivar" : "Activar"}
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

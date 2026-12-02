@@ -182,15 +182,23 @@ export function ReportsPage({
                 </tr>
               </thead>
               <tbody>
-                {salesRep.periodos.map((p) => (
-                  <tr key={p.periodo}>
-                    <td>{p.periodo}</td>
-                    <td>{p.cantidad}</td>
-                    <td>{formatCurrency(p.subtotal)}</td>
-                    <td>{formatCurrency(p.descuentos)}</td>
-                    <td>{formatCurrency(p.total)}</td>
+                {salesRep.periodos.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="empty-state">
+                      Sin ventas para el periodo seleccionado.
+                    </td>
                   </tr>
-                ))}
+                ) : (
+                  salesRep.periodos.map((p) => (
+                    <tr key={p.periodo}>
+                      <td>{p.periodo}</td>
+                      <td>{p.cantidad}</td>
+                      <td>{formatCurrency(p.subtotal)}</td>
+                      <td>{formatCurrency(p.descuentos)}</td>
+                      <td>{formatCurrency(p.total)}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -212,13 +220,21 @@ export function ReportsPage({
                 </tr>
               </thead>
               <tbody>
-                {servicesRep.porTrabajador.map((w) => (
-                  <tr key={w.trabajadorNombre}>
-                    <td>{w.trabajadorNombre}</td>
-                    <td>{w.cantidad}</td>
-                    <td>{formatCurrency(w.importeServicios)}</td>
+                {servicesRep.porTrabajador.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="empty-state">
+                      Sin servicios realizados en el rango consultado.
+                    </td>
                   </tr>
-                ))}
+                ) : (
+                  servicesRep.porTrabajador.map((w) => (
+                    <tr key={w.trabajadorNombre}>
+                      <td>{w.trabajadorNombre}</td>
+                      <td>{w.cantidad}</td>
+                      <td>{formatCurrency(w.importeServicios)}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -248,15 +264,23 @@ export function ReportsPage({
                 </tr>
               </thead>
               <tbody>
-                {incomeRep.porMetodo.map((m) => (
-                  <tr key={m.metodoPago}>
-                    <td>{m.metodoPago}</td>
-                    <td>{formatCurrency(m.cobrado)}</td>
-                    <td>{formatCurrency(m.reembolsado)}</td>
-                    <td>{formatCurrency(m.neto)}</td>
-                    <td>{m.movimientos}</td>
+                {incomeRep.porMetodo.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="empty-state">
+                      Sin ingresos cobrados en el periodo seleccionado.
+                    </td>
                   </tr>
-                ))}
+                ) : (
+                  incomeRep.porMetodo.map((m) => (
+                    <tr key={m.metodoPago}>
+                      <td>{m.metodoPago}</td>
+                      <td>{formatCurrency(m.cobrado)}</td>
+                      <td>{formatCurrency(m.reembolsado)}</td>
+                      <td>{formatCurrency(m.neto)}</td>
+                      <td>{m.movimientos}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -285,15 +309,23 @@ export function ReportsPage({
                 </tr>
               </thead>
               <tbody>
-                {commRep.trabajadores.map((t) => (
-                  <tr key={t.beneficiarioId}>
-                    <td>{t.beneficiarioNombre}</td>
-                    <td>{t.operaciones}</td>
-                    <td>{formatCurrency(t.devengado)}</td>
-                    <td>{formatCurrency(t.ajustes)}</td>
-                    <td>{formatCurrency(t.neto)}</td>
+                {commRep.trabajadores.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="empty-state">
+                      Sin comisiones de trabajadores para este filtro.
+                    </td>
                   </tr>
-                ))}
+                ) : (
+                  commRep.trabajadores.map((t) => (
+                    <tr key={t.beneficiarioId}>
+                      <td>{t.beneficiarioNombre}</td>
+                      <td>{t.operaciones}</td>
+                      <td>{formatCurrency(t.devengado)}</td>
+                      <td>{formatCurrency(t.ajustes)}</td>
+                      <td>{formatCurrency(t.neto)}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -310,15 +342,23 @@ export function ReportsPage({
                 </tr>
               </thead>
               <tbody>
-                {commRep.secretaria.map((s) => (
-                  <tr key={s.beneficiarioId}>
-                    <td>{s.beneficiarioNombre}</td>
-                    <td>{s.operaciones}</td>
-                    <td>{formatCurrency(s.devengado)}</td>
-                    <td>{formatCurrency(s.ajustes)}</td>
-                    <td>{formatCurrency(s.neto)}</td>
+                {commRep.secretaria.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="empty-state">
+                      Sin comisiones de secretaria para este filtro.
+                    </td>
                   </tr>
-                ))}
+                ) : (
+                  commRep.secretaria.map((s) => (
+                    <tr key={s.beneficiarioId}>
+                      <td>{s.beneficiarioNombre}</td>
+                      <td>{s.operaciones}</td>
+                      <td>{formatCurrency(s.devengado)}</td>
+                      <td>{formatCurrency(s.ajustes)}</td>
+                      <td>{formatCurrency(s.neto)}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

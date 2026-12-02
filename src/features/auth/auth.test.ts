@@ -133,4 +133,35 @@ describe("auth slice (M0 · H7.6)", () => {
     );
     expect(inactiveLogin.status).toBe(403);
   });
+
+  it("rechaza token manipulado con 401 INVALID_TOKEN y correo duplicado con 409 EMAIL_EXISTS", async () => {
+    const srv = await startTestServer();
+    cleanups.push(srv.close);
+
+    const forged = await fetch(`${srv.baseUrl}/api/auth/me`, {
+      headers: { authorization: "Bearer token.falso.invalido" },
+    });
+    expect(forged.status).toBe(401);
+    const forgedBody = (await forged.json()) as { error: string };
+    expect(forgedBody.error).toBe("INVALID_TOKEN");
+
+    const admin = await loginAs(srv.baseUrl, "admin@svas.local", "Admin123!");
+    const dupRes = await fetch(`${srv.baseUrl}/api/users`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${admin.data.token}`,
+      },
+      body: JSON.stringify({
+        nombre: "Admin Duplicado",
+        email: "admin@svas.local",
+        password: "ClaveSegura1!",
+        rol: "ADMIN",
+        telefono: "",
+      }),
+    });
+    expect(dupRes.status).toBe(409);
+    const dupBody = (await dupRes.json()) as { error: string };
+    expect(dupBody.error).toBe("EMAIL_EXISTS");
+  });
 });

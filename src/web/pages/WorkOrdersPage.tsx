@@ -12,10 +12,12 @@ export function WorkOrdersPage({
   token,
   user,
   onError,
+  onNotice,
 }: {
   token: string;
   user: AuthUser;
   onError: (msg: string) => void;
+  onNotice: (msg: string) => void;
 }) {
   const [orders, setOrders] = useState<WorkOrderDTO[]>([]);
   const [summary, setSummary] = useState<WorkOrderSummaryDTO>({
@@ -61,8 +63,12 @@ export function WorkOrdersPage({
     nextStatus: ServiceExecutionStatus,
   ) {
     onError("");
+    onNotice("");
     try {
-      await api.updateWorkOrderStatus(token, orderId, nextStatus);
+      const res = await api.updateWorkOrderStatus(token, orderId, nextStatus);
+      onNotice(
+        `Servicio "${res.order.servicioNombre}" (${res.order.folio}) actualizado a ${res.order.estadoServicio}.`,
+      );
       await load();
     } catch (err) {
       onError(
@@ -156,56 +162,65 @@ export function WorkOrdersPage({
               </tr>
             </thead>
             <tbody>
-              {orders.map((o) => (
-                <tr key={o.id}>
-                  <td>
-                    <b>{o.folio}</b>
-                  </td>
-                  <td>{o.servicioNombre}</td>
-                  <td>{o.clienteNombre ?? "Público general"}</td>
-                  <td>{o.trabajadorNombre ?? "Sin asignar"}</td>
-                  <td>{o.fechaProgramada ?? "—"}</td>
-                  <td>
-                    <span
-                      className={`badge ${o.estadoServicio === "REALIZADO" ? "green" : o.estadoServicio === "CANCELADO" ? "red" : "blue"}`}
-                    >
-                      {o.estadoServicio}
-                    </span>
-                  </td>
-                  <td>
-                    {o.estadoVenta === "CANCELADA" ? (
-                      <span className="sub">Venta cancelada</span>
-                    ) : canUpdateAll ? (
-                      <select
-                        aria-label={`Estado de ${o.folio}`}
-                        value={o.estadoServicio}
-                        onChange={(e) =>
-                          handleStatusChange(
-                            o.id,
-                            e.target.value as ServiceExecutionStatus,
-                          )
-                        }
-                      >
-                        <option value="PENDIENTE">PENDIENTE</option>
-                        <option value="PROGRAMADO">PROGRAMADO</option>
-                        <option value="EN_PROCESO">EN_PROCESO</option>
-                        <option value="REALIZADO">REALIZADO</option>
-                        <option value="CANCELADO">CANCELADO</option>
-                      </select>
-                    ) : o.estadoServicio !== "REALIZADO" ? (
-                      <button
-                        type="button"
-                        className="btn primary small"
-                        onClick={() => handleStatusChange(o.id, "REALIZADO")}
-                      >
-                        Confirmar realizado
-                      </button>
-                    ) : (
-                      <span className="sub">Confirmado</span>
-                    )}
+              {orders.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="empty-state">
+                    No se encontraron órdenes de servicio con los filtros
+                    seleccionados.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                orders.map((o) => (
+                  <tr key={o.id}>
+                    <td>
+                      <b>{o.folio}</b>
+                    </td>
+                    <td>{o.servicioNombre}</td>
+                    <td>{o.clienteNombre ?? "Público general"}</td>
+                    <td>{o.trabajadorNombre ?? "Sin asignar"}</td>
+                    <td>{o.fechaProgramada ?? "—"}</td>
+                    <td>
+                      <span
+                        className={`badge ${o.estadoServicio === "REALIZADO" ? "green" : o.estadoServicio === "CANCELADO" ? "red" : "blue"}`}
+                      >
+                        {o.estadoServicio}
+                      </span>
+                    </td>
+                    <td>
+                      {o.estadoVenta === "CANCELADA" ? (
+                        <span className="sub">Venta cancelada</span>
+                      ) : canUpdateAll ? (
+                        <select
+                          aria-label={`Estado de ${o.folio}`}
+                          value={o.estadoServicio}
+                          onChange={(e) =>
+                            handleStatusChange(
+                              o.id,
+                              e.target.value as ServiceExecutionStatus,
+                            )
+                          }
+                        >
+                          <option value="PENDIENTE">PENDIENTE</option>
+                          <option value="PROGRAMADO">PROGRAMADO</option>
+                          <option value="EN_PROCESO">EN_PROCESO</option>
+                          <option value="REALIZADO">REALIZADO</option>
+                          <option value="CANCELADO">CANCELADO</option>
+                        </select>
+                      ) : o.estadoServicio !== "REALIZADO" ? (
+                        <button
+                          type="button"
+                          className="btn primary small"
+                          onClick={() => handleStatusChange(o.id, "REALIZADO")}
+                        >
+                          Confirmar realizado
+                        </button>
+                      ) : (
+                        <span className="sub">Confirmado</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

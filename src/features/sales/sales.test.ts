@@ -195,4 +195,89 @@ describe("sales slice (M2 · H2.1–H2.7)", () => {
     expect(body.sale.estadoVenta).toBe("CANCELADA");
     expect(body.sale.motivoCancelacion).toContain("reprogramó");
   });
+
+  it("impide vender servicios desactivados (400) y rechaza doble cancelación (409)", async () => {
+    const srv = await startTestServer();
+    cleanups.push(srv.close);
+
+    const adminTok = await getToken(
+      srv.baseUrl,
+      "admin@svas.local",
+      "Admin123!",
+    );
+    const secTok = await getToken(
+      srv.baseUrl,
+      "secretaria@svas.local",
+      "Secre123!",
+    );
+
+    const deactRes = await fetch(`${srv.baseUrl}/api/services/3/status`, {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminTok}`,
+      },
+      body: JSON.stringify({ activo: false }),
+    });
+    expect(deactRes.status).toBe(200);
+
+    const inactiveSale = await fetch(`${srv.baseUrl}/api/sales`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${secTok}`,
+      },
+      body: JSON.stringify({
+        clienteNombre: "Cliente Borde",
+        descuentoAutorizado: 0,
+        items: [{ servicioId: 3, trabajadorId: 1 }],
+      }),
+    });
+    expect(inactiveSale.status).toBe(400);
+    const inactiveBody = (await inactiveSale.json()) as { error: string };
+    expect(inactiveBody.error).toBe("SERVICE_UNAVAILABLE");
+
+    const okSaleRes = await fetch(`${srv.baseUrl}/api/sales`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${secTok}`,
+      },
+      body: JSON.stringify({
+        clienteNombre: "Cliente Cancelación",
+        descuentoAutorizado: 0,
+        items: [{ servicioId: 1, trabajadorId: 1 }],
+      }),
+    });
+    expect(okSaleRes.status).toBe(201);
+    const { sale } = (await okSaleRes.json()) as { sale: { id: number } };
+
+    const firstCancel = await fetch(
+      `${srv.baseUrl}/api/sales/${sale.id}/cancel`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${adminTok}`,
+        },
+        body: JSON.stringify({ motivo: "Cancelación inicial válida" }),
+      },
+    );
+    expect(firstCancel.status).toBe(200);
+
+    const secondCancel = await fetch(
+      `${srv.baseUrl}/api/sales/${sale.id}/cancel`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${adminTok}`,
+        },
+        body: JSON.stringify({ motivo: "Segundo intento inválido" }),
+      },
+    );
+    expect(secondCancel.status).toBe(409);
+    const secondBody = (await secondCancel.json()) as { error: string };
+    expect(secondBody.error).toBe("SALE_ALREADY_CANCELLED");
+  });
 });

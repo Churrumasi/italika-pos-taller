@@ -201,4 +201,59 @@ describe("catalog slice (M1 · H1.1–H1.5)", () => {
     expect(allSearch.services).toHaveLength(1);
     expect(allSearch.services[0].activo).toBe(false);
   });
+
+  it("rechaza nombre vacío, nombre duplicado (409) y JSON malformado (400 INVALID_JSON)", async () => {
+    const srv = await startTestServer();
+    cleanups.push(srv.close);
+
+    const adminToken = await getToken(
+      srv.baseUrl,
+      "admin@svas.local",
+      "Admin123!",
+    );
+
+    const blankName = await fetch(`${srv.baseUrl}/api/services`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        nombre: "   ",
+        descripcion: "Vacío",
+        precioBase: 100,
+        duracionMin: 30,
+      }),
+    });
+    expect(blankName.status).toBe(400);
+
+    const dupName = await fetch(`${srv.baseUrl}/api/services`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        nombre: "Corte de cabello",
+        descripcion: "Duplicado",
+        precioBase: 200,
+        duracionMin: 30,
+      }),
+    });
+    expect(dupName.status).toBe(409);
+    const dupBody = (await dupName.json()) as { error: string };
+    expect(dupBody.error).toBe("SERVICE_EXISTS");
+
+    const malformed = await fetch(`${srv.baseUrl}/api/services`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: "{json-invalido",
+    });
+    expect(malformed.status).toBe(400);
+    const malformedBody = (await malformed.json()) as { error: string };
+    expect(malformedBody.error).toBe("INVALID_JSON");
+  });
 });
