@@ -17,10 +17,12 @@ export function CommissionsPage({
   token,
   user,
   onError,
+  onNotice,
 }: {
   token: string;
   user: AuthUser;
   onError: (msg: string) => void;
+  onNotice: (msg: string) => void;
 }) {
   const [config, setConfig] = useState<CommissionConfigDTO | null>(null);
   const [rules, setRules] = useState<CommissionRuleDTO[]>([]);
@@ -81,9 +83,13 @@ export function CommissionsPage({
     e.preventDefault();
     if (!config) return;
     onError("");
+    onNotice("");
     try {
       const res = await api.updateCommissionConfig(token, config);
       setConfig(res.config);
+      onNotice(
+        "Configuración de comisiones guardada para operaciones futuras.",
+      );
     } catch (err) {
       onError(
         err instanceof Error ? err.message : "No se pudo guardar config.",
@@ -94,12 +100,14 @@ export function CommissionsPage({
   async function handleCreateRule(e: FormEvent) {
     e.preventDefault();
     onError("");
+    onNotice("");
     try {
       await api.createCommissionRule(token, {
         trabajadorId: ruleWorkerId ? Number(ruleWorkerId) : null,
         servicioId: ruleServiceId ? Number(ruleServiceId) : null,
         porcentaje: Number(ruleRate),
       });
+      onNotice("Regla específica de comisión agregada.");
       await loadConfig();
     } catch (err) {
       onError(err instanceof Error ? err.message : "No se pudo crear regla.");
@@ -108,8 +116,10 @@ export function CommissionsPage({
 
   async function handleDeleteRule(id: number) {
     onError("");
+    onNotice("");
     try {
       await api.deleteCommissionRule(token, id);
+      onNotice("Regla específica eliminada.");
       await loadConfig();
     } catch (err) {
       onError(
@@ -370,20 +380,28 @@ export function CommissionsPage({
               </tr>
             </thead>
             <tbody>
-              {summaries.map((s) => (
-                <tr key={`${s.beneficiarioTipo}-${s.beneficiarioId}`}>
-                  <td>{s.beneficiarioTipo}</td>
-                  <td>
-                    <b>{s.beneficiarioNombre}</b>
-                  </td>
-                  <td>{s.operaciones}</td>
-                  <td>{formatCurrency(s.devengado)}</td>
-                  <td>{formatCurrency(s.ajustes)}</td>
-                  <td>
-                    <b>{formatCurrency(s.neto)}</b>
+              {summaries.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="empty-state">
+                    Sin acumulados de comisión en el periodo consultado.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                summaries.map((s) => (
+                  <tr key={`${s.beneficiarioTipo}-${s.beneficiarioId}`}>
+                    <td>{s.beneficiarioTipo}</td>
+                    <td>
+                      <b>{s.beneficiarioNombre}</b>
+                    </td>
+                    <td>{s.operaciones}</td>
+                    <td>{formatCurrency(s.devengado)}</td>
+                    <td>{formatCurrency(s.ajustes)}</td>
+                    <td>
+                      <b>{formatCurrency(s.neto)}</b>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -404,24 +422,32 @@ export function CommissionsPage({
               </tr>
             </thead>
             <tbody>
-              {movements.map((m) => (
-                <tr key={m.id}>
-                  <td>{m.folio}</td>
-                  <td>{m.beneficiarioTipo}</td>
-                  <td>{m.beneficiarioNombre}</td>
-                  <td>{m.servicioNombre ?? "Venta completa"}</td>
-                  <td>{formatCurrency(m.baseElegible)}</td>
-                  <td>{m.porcentajeAplicado}%</td>
-                  <td>
-                    <span
-                      className={`badge ${m.tipoMovimiento === "DEVENGADA" ? "green" : "red"}`}
-                    >
-                      {m.tipoMovimiento}
-                    </span>
+              {movements.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="empty-state">
+                    No existen movimientos en el libro mayor para este filtro.
                   </td>
-                  <td>{formatCurrency(m.monto)}</td>
                 </tr>
-              ))}
+              ) : (
+                movements.map((m) => (
+                  <tr key={m.id}>
+                    <td>{m.folio}</td>
+                    <td>{m.beneficiarioTipo}</td>
+                    <td>{m.beneficiarioNombre}</td>
+                    <td>{m.servicioNombre ?? "Venta completa"}</td>
+                    <td>{formatCurrency(m.baseElegible)}</td>
+                    <td>{m.porcentajeAplicado}%</td>
+                    <td>
+                      <span
+                        className={`badge ${m.tipoMovimiento === "DEVENGADA" ? "green" : "red"}`}
+                      >
+                        {m.tipoMovimiento}
+                      </span>
+                    </td>
+                    <td>{formatCurrency(m.monto)}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

@@ -41,12 +41,35 @@ async function request<T>(
   if (token) {
     headers.set("authorization", `Bearer ${token}`);
   }
-  const res = await fetch(`/api${path}`, { ...options, headers });
-  const data = (await res.json()) as T & ApiErrorBody;
-  if (!res.ok) {
-    throw new Error(data.message ?? `Error HTTP ${res.status}`);
+
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, { ...options, headers });
+  } catch {
+    throw new Error(
+      "No se pudo conectar con el servidor SVAS. Verifica que la API esté activa.",
+    );
   }
-  return data;
+
+  const rawText = await res.text();
+  let parsed: (T & ApiErrorBody) | null = null;
+  if (rawText.trim().length > 0) {
+    try {
+      parsed = JSON.parse(rawText) as T & ApiErrorBody;
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (!res.ok) {
+    throw new Error(
+      parsed?.message ?? `Error del servidor (HTTP ${res.status}).`,
+    );
+  }
+  if (parsed === null) {
+    throw new Error("La respuesta del servidor no tiene formato JSON válido.");
+  }
+  return parsed;
 }
 
 export function login(email: string, password: string) {
@@ -440,9 +463,16 @@ export async function downloadReportCsv(
   for (const [k, v] of Object.entries(filters)) {
     if (v) params.set(k, v);
   }
-  const res = await fetch(`/api/reports/${type}/export?${params.toString()}`, {
-    headers: { authorization: `Bearer ${token}` },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`/api/reports/${type}/export?${params.toString()}`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+  } catch {
+    throw new Error(
+      "No se pudo conectar con el servidor SVAS para exportar el reporte.",
+    );
+  }
   if (!res.ok) {
     throw new Error(`No se pudo exportar (${res.status}).`);
   }

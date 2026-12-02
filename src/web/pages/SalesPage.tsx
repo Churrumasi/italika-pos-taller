@@ -20,10 +20,12 @@ export function SalesPage({
   token,
   user,
   onError,
+  onNotice,
 }: {
   token: string;
   user: AuthUser;
   onError: (msg: string) => void;
+  onNotice: (msg: string) => void;
 }) {
   const [sales, setSales] = useState<SaleDTO[]>([]);
   const [services, setServices] = useState<ServiceDTO[]>([]);
@@ -44,6 +46,7 @@ export function SalesPage({
   const [saleDate, setSaleDate] = useState(todayIso());
   const [discount, setDiscount] = useState("0");
   const [items, setItems] = useState<DraftItem[]>([]);
+  const [submitting, setSubmitting] = useState(false);
 
   // Cancelación
   const [cancellingId, setCancellingId] = useState<number | null>(null);
@@ -122,8 +125,10 @@ export function SalesPage({
   async function handleCreateSale(e: FormEvent) {
     e.preventDefault();
     onError("");
+    onNotice("");
+    setSubmitting(true);
     try {
-      await api.createSale(token, {
+      const res = await api.createSale(token, {
         clienteId: clientId ? Number(clientId) : null,
         clienteNombre: clientId ? "" : clientName,
         clienteTelefono: clientId ? "" : clientPhone,
@@ -135,6 +140,9 @@ export function SalesPage({
           fechaProgramada: it.fechaProgramada || null,
         })),
       });
+      onNotice(
+        `Venta ${res.sale.folio} registrada por ${formatCurrency(res.sale.total)}.`,
+      );
       setClientId("");
       setClientName("");
       setClientPhone("");
@@ -147,6 +155,8 @@ export function SalesPage({
       onError(
         err instanceof Error ? err.message : "No se pudo registrar la venta.",
       );
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -154,8 +164,11 @@ export function SalesPage({
     e.preventDefault();
     if (cancellingId === null) return;
     onError("");
+    onNotice("");
+    setSubmitting(true);
     try {
-      await api.cancelSale(token, cancellingId, cancelReason);
+      const res = await api.cancelSale(token, cancellingId, cancelReason);
+      onNotice(`Venta ${res.sale.folio} cancelada con historial conservado.`);
       setCancellingId(null);
       setCancelReason("");
       await loadSales();
@@ -163,6 +176,8 @@ export function SalesPage({
       onError(
         err instanceof Error ? err.message : "No se pudo cancelar la venta.",
       );
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -347,8 +362,12 @@ export function SalesPage({
                 </div>
               </div>
             </div>
-            <button type="submit" className="btn primary">
-              Registrar venta
+            <button
+              type="submit"
+              className="btn primary"
+              disabled={submitting || items.length === 0}
+            >
+              {submitting ? "Registrando..." : "Registrar venta"}
             </button>
           </form>
         </div>
@@ -366,12 +385,13 @@ export function SalesPage({
               value={cancelReason}
               onChange={(e) => setCancelReason(e.target.value)}
             />
-            <button type="submit" className="btn primary">
-              Confirmar cancelación
+            <button type="submit" className="btn primary" disabled={submitting}>
+              {submitting ? "Cancelando..." : "Confirmar cancelación"}
             </button>
             <button
               type="button"
               className="btn"
+              disabled={submitting}
               onClick={() => {
                 setCancellingId(null);
                 setCancelReason("");
@@ -441,57 +461,65 @@ export function SalesPage({
               </tr>
             </thead>
             <tbody>
-              {sales.map((s) => (
-                <tr key={s.id}>
-                  <td>
-                    <b>{s.folio}</b>
+              {sales.length === 0 ? (
+                <tr>
+                  <td colSpan={canCancel ? 9 : 8} className="empty-state">
+                    No se encontraron ventas con los filtros aplicados.
                   </td>
-                  <td>{s.fechaVenta}</td>
-                  <td>{s.clienteNombre ?? "Público general"}</td>
-                  <td>
-                    {s.detalles
-                      .map(
-                        (d) =>
-                          `${d.servicioNombre}${d.trabajadorNombre ? ` (${d.trabajadorNombre})` : ""}`,
-                      )
-                      .join(", ")}
-                  </td>
-                  <td>{formatCurrency(s.total)}</td>
-                  <td>{formatCurrency(s.pagado)}</td>
-                  <td>
-                    <span
-                      className={`badge ${s.estadoVenta === "VIGENTE" ? "blue" : "red"}`}
-                    >
-                      {s.estadoVenta}
-                    </span>
-                    {s.motivoCancelacion ? (
-                      <div className="sub">{s.motivoCancelacion}</div>
-                    ) : null}
-                  </td>
-                  <td>
-                    <span
-                      className={`badge ${s.estadoPago === "LIQUIDADA" ? "green" : s.estadoPago === "PARCIALMENTE_PAGADA" ? "orange" : "red"}`}
-                    >
-                      {s.estadoPago}
-                    </span>
-                  </td>
-                  {canCancel ? (
-                    <td>
-                      {s.estadoVenta === "VIGENTE" ? (
-                        <button
-                          type="button"
-                          className="btn small"
-                          onClick={() => setCancellingId(s.id)}
-                        >
-                          Cancelar
-                        </button>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                  ) : null}
                 </tr>
-              ))}
+              ) : (
+                sales.map((s) => (
+                  <tr key={s.id}>
+                    <td>
+                      <b>{s.folio}</b>
+                    </td>
+                    <td>{s.fechaVenta}</td>
+                    <td>{s.clienteNombre ?? "Público general"}</td>
+                    <td>
+                      {s.detalles
+                        .map(
+                          (d) =>
+                            `${d.servicioNombre}${d.trabajadorNombre ? ` (${d.trabajadorNombre})` : ""}`,
+                        )
+                        .join(", ")}
+                    </td>
+                    <td>{formatCurrency(s.total)}</td>
+                    <td>{formatCurrency(s.pagado)}</td>
+                    <td>
+                      <span
+                        className={`badge ${s.estadoVenta === "VIGENTE" ? "blue" : "red"}`}
+                      >
+                        {s.estadoVenta}
+                      </span>
+                      {s.motivoCancelacion ? (
+                        <div className="sub">{s.motivoCancelacion}</div>
+                      ) : null}
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${s.estadoPago === "LIQUIDADA" ? "green" : s.estadoPago === "PARCIALMENTE_PAGADA" ? "orange" : "red"}`}
+                      >
+                        {s.estadoPago}
+                      </span>
+                    </td>
+                    {canCancel ? (
+                      <td>
+                        {s.estadoVenta === "VIGENTE" ? (
+                          <button
+                            type="button"
+                            className="btn small"
+                            onClick={() => setCancellingId(s.id)}
+                          >
+                            Cancelar
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    ) : null}
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

@@ -225,6 +225,31 @@ h2 {
   font-size: 12px;
 }
 
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.empty-state {
+  text-align: center;
+  color: var(--muted);
+  padding: 20px 12px;
+  font-style: italic;
+}
+
+.confirm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border: 1px solid #eabcbc;
+  background: #fff9f9;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
 .table-wrap {
   overflow-x: auto;
 }
@@ -295,6 +320,12 @@ td {
   background: #eaf1f8;
   border: 1px solid #c5d9ed;
   color: var(--navy);
+}
+
+.alert.success {
+  background: var(--green-bg);
+  border: 1px solid #b6dfc8;
+  color: var(--green);
 }
 
 .login-shell {

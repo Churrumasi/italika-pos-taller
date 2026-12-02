@@ -6,17 +6,29 @@ import { formatCurrency } from "../format.js";
 export function DashboardPage({
   token,
   user,
-}: { token: string; user: AuthUser }) {
+  onError,
+}: {
+  token: string;
+  user: AuthUser;
+  onError: (msg: string) => void;
+}) {
   const [salesCount, setSalesCount] = useState<number>(0);
   const [pendingOrders, setPendingOrders] = useState<number>(0);
   const [commNeto, setCommNeto] = useState<number>(0);
 
   useEffect(() => {
+    const handleLoadErr = (err: unknown) => {
+      onError(
+        err instanceof Error
+          ? err.message
+          : "Error cargando indicadores del panel principal.",
+      );
+    };
     if (user.permisos.includes("sales:read")) {
       api
         .listSales(token, { status: "VIGENTE" })
         .then((r) => setSalesCount(r.sales.length))
-        .catch(() => {});
+        .catch(handleLoadErr);
     }
     if (
       user.permisos.includes("work:read_all") ||
@@ -29,7 +41,7 @@ export function DashboardPage({
             r.summary.pendientes + r.summary.programados + r.summary.enProceso,
           ),
         )
-        .catch(() => {});
+        .catch(handleLoadErr);
     }
     if (
       user.permisos.includes("commissions:read_all") ||
@@ -38,9 +50,9 @@ export function DashboardPage({
       api
         .listCommissions(token)
         .then((r) => setCommNeto(r.totals.totalGeneral))
-        .catch(() => {});
+        .catch(handleLoadErr);
     }
-  }, [token, user]);
+  }, [token, user, onError]);
 
   return (
     <section>

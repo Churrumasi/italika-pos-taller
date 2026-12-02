@@ -139,6 +139,19 @@ export function errorHandler(
   res: Response,
   _next: NextFunction,
 ): void {
+  if (
+    err instanceof SyntaxError &&
+    "status" in err &&
+    (err as { status?: number }).status === 400 &&
+    "body" in err
+  ) {
+    res.status(400).json({
+      error: "INVALID_JSON",
+      message: "El cuerpo de la solicitud no contiene JSON válido.",
+    });
+    return;
+  }
+
   if (err instanceof ZodError) {
     res.status(400).json({
       error: "VALIDATION_ERROR",
@@ -160,10 +173,8 @@ export function errorHandler(
     return;
   }
 
-  const message =
-    err instanceof Error ? err.message : "Error interno del servidor.";
   res.status(500).json({
     error: "INTERNAL_ERROR",
-    message,
+    message: "Error interno del servidor.",
   });
 }

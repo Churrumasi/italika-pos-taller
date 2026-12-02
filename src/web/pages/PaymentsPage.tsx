@@ -13,16 +13,19 @@ export function PaymentsPage({
   token,
   user,
   onError,
+  onNotice,
 }: {
   token: string;
   user: AuthUser;
   onError: (msg: string) => void;
+  onNotice: (msg: string) => void;
 }) {
   const [summaries, setSummaries] = useState<PaymentAccountSummaryDTO[]>([]);
   const [selectedSaleId, setSelectedSaleId] = useState<string>("");
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<PaymentMethod>("EFECTIVO");
   const [payDate, setPayDate] = useState(todayIso());
+  const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptDTO | null>(null);
   const [history, setHistory] = useState<{
     folio: string;
@@ -53,12 +56,17 @@ export function PaymentsPage({
     e.preventDefault();
     if (!selectedSaleId) return;
     onError("");
+    onNotice("");
+    setSubmitting(true);
     try {
-      await api.registerPayment(token, Number(selectedSaleId), {
+      const res = await api.registerPayment(token, Number(selectedSaleId), {
         monto: Number(amount),
         metodoPago: method,
         fechaPago: payDate,
       });
+      onNotice(
+        `Pago de ${formatCurrency(res.payment.monto)} registrado en ${res.account.folio}. Saldo restante: ${formatCurrency(res.account.saldoPendiente)}.`,
+      );
       setAmount("");
       setSelectedSaleId("");
       await load();
@@ -66,6 +74,8 @@ export function PaymentsPage({
       onError(
         err instanceof Error ? err.message : "No se pudo registrar pago.",
       );
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -171,9 +181,9 @@ export function PaymentsPage({
               <button
                 type="submit"
                 className="btn primary"
-                disabled={payableSales.length === 0}
+                disabled={submitting || payableSales.length === 0}
               >
-                Guardar pago
+                {submitting ? "Guardando..." : "Guardar pago"}
               </button>
             </div>
           </form>
@@ -263,15 +273,23 @@ export function PaymentsPage({
                 </tr>
               </thead>
               <tbody>
-                {history.payments.map((p) => (
-                  <tr key={p.id}>
-                    <td>{p.fechaPago}</td>
-                    <td>{p.tipo}</td>
-                    <td>{p.metodoPago}</td>
-                    <td>{formatCurrency(p.monto)}</td>
-                    <td>{p.registradoPorNombre}</td>
+                {history.payments.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="empty-state">
+                      Esta venta aún no tiene pagos registrados.
+                    </td>
                   </tr>
-                ))}
+                ) : (
+                  history.payments.map((p) => (
+                    <tr key={p.id}>
+                      <td>{p.fechaPago}</td>
+                      <td>{p.tipo}</td>
+                      <td>{p.metodoPago}</td>
+                      <td>{formatCurrency(p.monto)}</td>
+                      <td>{p.registradoPorNombre}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -294,47 +312,57 @@ export function PaymentsPage({
               </tr>
             </thead>
             <tbody>
-              {summaries.map((s) => (
-                <tr key={s.ventaId}>
-                  <td>
-                    <b>{s.folio}</b>{" "}
-                    {s.estadoVenta === "CANCELADA" ? (
-                      <span className="badge red">CANCELADA</span>
-                    ) : null}
+              {summaries.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="empty-state">
+                    No existen ventas registradas para mostrar estado de cuenta.
                   </td>
-                  <td>{s.clienteNombre ?? "Público general"}</td>
-                  <td>{formatCurrency(s.total)}</td>
-                  <td>{formatCurrency(s.pagado)}</td>
-                  <td>{formatCurrency(s.saldoPendiente)}</td>
-                  <td>
-                    <span
-                      className={`badge ${s.estadoPago === "LIQUIDADA" ? "green" : s.estadoPago === "PARCIALMENTE_PAGADA" ? "orange" : "red"}`}
-                    >
-                      {s.estadoPago}
-                    </span>
-                  </td>
-                  <td>
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <button
-                        type="button"
-                        className="btn small"
-                        onClick={() => handleOpenReceipt(s.ventaId)}
+                </tr>
+              ) : (
+                summaries.map((s) => (
+                  <tr key={s.ventaId}>
+                    <td>
+                      <b>{s.folio}</b>{" "}
+                      {s.estadoVenta === "CANCELADA" ? (
+                        <span className="badge red">CANCELADA</span>
+                      ) : null}
+                    </td>
+                    <td>{s.clienteNombre ?? "Público general"}</td>
+                    <td>{formatCurrency(s.total)}</td>
+                    <td>{formatCurrency(s.pagado)}</td>
+                    <td>{formatCurrency(s.saldoPendiente)}</td>
+                    <td>
+                      <span
+                        className={`badge ${s.estadoPago === "LIQUIDADA" ? "green" : s.estadoPago === "PARCIALMENTE_PAGADA" ? "orange" : "red"}`}
                       >
-                        Comprobante
-                      </button>
-                      {canHistory ? (
+                        {s.estadoPago}
+                      </span>
+                    </td>
+                    <td>
+                      <div style={{ display: "flex", gap: 6 }}>
                         <button
                           type="button"
                           className="btn small"
-                          onClick={() => handleOpenHistory(s.ventaId, s.folio)}
+                          onClick={() => handleOpenReceipt(s.ventaId)}
                         >
-                          Historial
+                          Comprobante
                         </button>
-                      ) : null}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                        {canHistory ? (
+                          <button
+                            type="button"
+                            className="btn small"
+                            onClick={() =>
+                              handleOpenHistory(s.ventaId, s.folio)
+                            }
+                          >
+                            Historial
+                          </button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

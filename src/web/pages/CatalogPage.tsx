@@ -7,10 +7,12 @@ export function CatalogPage({
   token,
   user,
   onError,
+  onNotice,
 }: {
   token: string;
   user: AuthUser;
   onError: (msg: string) => void;
+  onNotice: (msg: string) => void;
 }) {
   const [services, setServices] = useState<ServiceDTO[]>([]);
   const [search, setSearch] = useState("");
@@ -20,6 +22,8 @@ export function CatalogPage({
   const [desc, setDesc] = useState("");
   const [price, setPrice] = useState("");
   const [duration, setDuration] = useState("45");
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmToggle, setConfirmToggle] = useState<ServiceDTO | null>(null);
 
   const canWrite =
     user.permisos.includes("catalog:write") &&
@@ -47,6 +51,8 @@ export function CatalogPage({
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     onError("");
+    onNotice("");
+    setSubmitting(true);
     try {
       const payload = {
         nombre: name,
@@ -55,9 +61,11 @@ export function CatalogPage({
         duracionMin: Number(duration),
       };
       if (editingId !== null) {
-        await api.updateService(token, editingId, payload);
+        const res = await api.updateService(token, editingId, payload);
+        onNotice(`Servicio "${res.service.nombre}" actualizado correctamente.`);
       } else {
-        await api.createService(token, payload);
+        const res = await api.createService(token, payload);
+        onNotice(`Servicio "${res.service.nombre}" registrado en catálogo.`);
       }
       resetForm();
       await load();
@@ -65,16 +73,31 @@ export function CatalogPage({
       onError(
         err instanceof Error ? err.message : "No se pudo guardar servicio.",
       );
+    } finally {
+      setSubmitting(false);
     }
   }
 
-  async function handleToggle(svc: ServiceDTO) {
+  async function handleConfirmToggle() {
+    if (!confirmToggle) return;
     onError("");
+    onNotice("");
+    setSubmitting(true);
     try {
-      await api.setServiceStatus(token, svc.id, !svc.activo);
+      const res = await api.setServiceStatus(
+        token,
+        confirmToggle.id,
+        !confirmToggle.activo,
+      );
+      onNotice(
+        `Servicio "${res.service.nombre}" marcado como ${res.service.activo ? "Activo" : "Inactivo"}.`,
+      );
+      setConfirmToggle(null);
       await load();
     } catch (err) {
       onError(err instanceof Error ? err.message : "Error cambiando estado.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -138,18 +161,59 @@ export function CatalogPage({
               </div>
             </div>
             <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
-              <button type="submit" className="btn primary">
-                {editingId !== null
-                  ? "Actualizar servicio"
-                  : "Guardar servicio"}
+              <button
+                type="submit"
+                className="btn primary"
+                disabled={submitting}
+              >
+                {submitting
+                  ? "Guardando..."
+                  : editingId !== null
+                    ? "Actualizar servicio"
+                    : "Guardar servicio"}
               </button>
               {editingId !== null ? (
-                <button type="button" className="btn" onClick={resetForm}>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={submitting}
+                  onClick={resetForm}
+                >
                   Cancelar edición
                 </button>
               ) : null}
             </div>
           </form>
+        </div>
+      ) : null}
+
+      {confirmToggle ? (
+        <div className="confirm-bar">
+          <span>
+            ¿Confirmas <b>{confirmToggle.activo ? "desactivar" : "activar"}</b>{" "}
+            el servicio <b>{confirmToggle.nombre}</b>?
+            {confirmToggle.activo
+              ? " No podrá usarse en nuevas ventas, conservando el historial."
+              : ""}
+          </span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              type="button"
+              className="btn primary small"
+              disabled={submitting}
+              onClick={handleConfirmToggle}
+            >
+              {submitting ? "Aplicando..." : "Confirmar"}
+            </button>
+            <button
+              type="button"
+              className="btn small"
+              disabled={submitting}
+              onClick={() => setConfirmToggle(null)}
+            >
+              Cancelar
+            </button>
+          </div>
         </div>
       ) : null}
 
@@ -185,47 +249,55 @@ export function CatalogPage({
               </tr>
             </thead>
             <tbody>
-              {services.map((svc) => (
-                <tr key={svc.id}>
-                  <td>
-                    <b>{svc.nombre}</b>
+              {services.length === 0 ? (
+                <tr>
+                  <td colSpan={canWrite ? 6 : 5} className="empty-state">
+                    No se encontraron servicios con los filtros seleccionados.
                   </td>
-                  <td>{svc.descripcion || "—"}</td>
-                  <td>{formatCurrency(svc.precioBase)}</td>
-                  <td>{svc.duracionMin} min</td>
-                  <td>
-                    <span className={`badge ${svc.activo ? "green" : "red"}`}>
-                      {svc.activo ? "Activo" : "Inactivo"}
-                    </span>
-                  </td>
-                  {canWrite ? (
-                    <td>
-                      <div style={{ display: "flex", gap: 6 }}>
-                        <button
-                          type="button"
-                          className="btn small"
-                          onClick={() => {
-                            setEditingId(svc.id);
-                            setName(svc.nombre);
-                            setDesc(svc.descripcion);
-                            setPrice(String(svc.precioBase));
-                            setDuration(String(svc.duracionMin));
-                          }}
-                        >
-                          Editar
-                        </button>
-                        <button
-                          type="button"
-                          className="btn small"
-                          onClick={() => handleToggle(svc)}
-                        >
-                          {svc.activo ? "Desactivar" : "Activar"}
-                        </button>
-                      </div>
-                    </td>
-                  ) : null}
                 </tr>
-              ))}
+              ) : (
+                services.map((svc) => (
+                  <tr key={svc.id}>
+                    <td>
+                      <b>{svc.nombre}</b>
+                    </td>
+                    <td>{svc.descripcion || "—"}</td>
+                    <td>{formatCurrency(svc.precioBase)}</td>
+                    <td>{svc.duracionMin} min</td>
+                    <td>
+                      <span className={`badge ${svc.activo ? "green" : "red"}`}>
+                        {svc.activo ? "Activo" : "Inactivo"}
+                      </span>
+                    </td>
+                    {canWrite ? (
+                      <td>
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn small"
+                            onClick={() => {
+                              setEditingId(svc.id);
+                              setName(svc.nombre);
+                              setDesc(svc.descripcion);
+                              setPrice(String(svc.precioBase));
+                              setDuration(String(svc.duracionMin));
+                            }}
+                          >
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            className="btn small"
+                            onClick={() => setConfirmToggle(svc)}
+                          >
+                            {svc.activo ? "Desactivar" : "Activar"}
+                          </button>
+                        </div>
+                      </td>
+                    ) : null}
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
