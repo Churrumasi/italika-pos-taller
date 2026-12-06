@@ -80,9 +80,7 @@ export class PaymentsService {
       registradoPor: actorId,
     });
 
-    const updatedAccount = this.repo
-      .listAccountSummaries()
-      .find((s) => s.ventaId === ventaId);
+    const updatedAccount = this.repo.findAccountSummaryBySaleId(ventaId);
     if (!updatedAccount) {
       throw new Error("No se pudo obtener el resumen actualizado.");
     }
@@ -126,9 +124,7 @@ export class PaymentsService {
       registradoPor: actorId,
     });
 
-    const updatedAccount = this.repo
-      .listAccountSummaries()
-      .find((s) => s.ventaId === ventaId);
+    const updatedAccount = this.repo.findAccountSummaryBySaleId(ventaId);
     if (!updatedAccount) {
       throw new Error("No se pudo obtener el resumen actualizado.");
     }

@@ -11,3 +11,5 @@ Mapa determinista de funcionalidades del **Sistema de Venta y Administración de
 | `work-orders` (M4 · Servicios Realizados `H4.1–H4.4`) | E2/E3 | Implementado | `src/features/work-orders/` | `GET /api/work-orders`, `PATCH /api/work-orders/:id/status` (`Servicios`) | `npx vitest run src/features/work-orders/work-orders.test.ts` | `npm run test:smoke` |
 | `commissions` (M5/M6 · Comisiones `H5–H6`) | E3 | Implementado | `src/features/commissions/` | `GET/PUT /api/commissions/config`, `POST/DELETE /api/commissions/rules`, `GET /api/commissions` (`Comisiones`) | `npx vitest run src/features/commissions/commissions.test.ts` | `npm run test:smoke` |
 | `reports` (M7 · Reportes y Exportación `H7.1–H7.5`) | E4 | Implementado | `src/features/reports/` | `GET /api/reports/{sales,services,income,commissions}`, `GET /api/reports/:type/export` (`Reportes`) | `npx vitest run src/features/reports/reports.test.ts` | `npm run test:smoke` |
+
+> **Gatekeeper & Benchmark:** `npm run check` (`biome` + `tsc` + `depcruise` + `secret-scan` + `vitest`) · `npm run bench:perf` (benchmark reproducible de latencia y memoria sobre 300 ventas / 600 órdenes / 450 pagos).

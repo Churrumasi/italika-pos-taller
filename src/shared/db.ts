@@ -133,6 +133,25 @@ export function initSchema(db: DatabaseSync): void {
       ),
       fecha_registro TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE INDEX IF NOT EXISTS idx_ventas_fecha_estado
+      ON ventas(fecha_venta, estado_venta);
+    CREATE INDEX IF NOT EXISTS idx_venta_detalles_venta_id
+      ON venta_detalles(venta_id);
+    CREATE INDEX IF NOT EXISTS idx_venta_detalles_trabajador_estado
+      ON venta_detalles(trabajador_id, estado_servicio);
+    CREATE INDEX IF NOT EXISTS idx_pagos_venta_id
+      ON pagos(venta_id);
+    CREATE INDEX IF NOT EXISTS idx_mov_comision_venta_id
+      ON movimientos_comision(venta_id);
+    CREATE INDEX IF NOT EXISTS idx_mov_comision_detalle_id
+      ON movimientos_comision(venta_detalle_id);
+    CREATE INDEX IF NOT EXISTS idx_mov_comision_beneficiario
+      ON movimientos_comision(beneficiario_tipo, beneficiario_id);
+    CREATE INDEX IF NOT EXISTS idx_reglas_comision_lookup
+      ON reglas_comision(activo, trabajador_id, servicio_id);
+    CREATE INDEX IF NOT EXISTS idx_trabajadores_usuario_id
+      ON trabajadores(usuario_id);
   `);
 }
 

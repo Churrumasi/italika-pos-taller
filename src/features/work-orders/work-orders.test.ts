@@ -163,4 +163,134 @@ describe("work-orders slice (M4 · H4.1–H4.4)", () => {
     ).json();
     expect(salesCheck.sales[0].estadoPago).toBe("PENDIENTE");
   });
+
+  it("BUG-05: impide re-confirmar servicio ya realizado, bloquea venta cancelada y filtra estados por Admin", async () => {
+    const srv = await startTestServer();
+    cleanups.push(srv.close);
+
+    const adminTok = await getToken(
+      srv.baseUrl,
+      "admin@svas.local",
+      "Admin123!",
+    );
+    const secTok = await getToken(
+      srv.baseUrl,
+      "secretaria@svas.local",
+      "Secre123!",
+    );
+    const trabTok = await getToken(
+      srv.baseUrl,
+      "trabajador@svas.local",
+      "Trab123!",
+    );
+
+    const s1 = (
+      await (
+        await fetch(`${srv.baseUrl}/api/sales`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${secTok}`,
+          },
+          body: JSON.stringify({
+            fechaVenta: "2026-11-26",
+            items: [{ servicioId: 1, trabajadorId: 1 }],
+          }),
+        })
+      ).json()
+    ).sale;
+
+    const detailId = s1.detalles[0].id as number;
+
+    // Admin avanza a EN_PROCESO y luego Trabajador confirma REALIZADO
+    const inProc = await fetch(
+      `${srv.baseUrl}/api/work-orders/${detailId}/status`,
+      {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${adminTok}`,
+        },
+        body: JSON.stringify({ estado: "EN_PROCESO" }),
+      },
+    );
+    expect(inProc.status).toBe(200);
+    expect((await inProc.json()).order.estadoServicio).toBe("EN_PROCESO");
+
+    const done1 = await fetch(
+      `${srv.baseUrl}/api/work-orders/${detailId}/status`,
+      {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${trabTok}`,
+        },
+        body: JSON.stringify({ estado: "REALIZADO" }),
+      },
+    );
+    expect(done1.status).toBe(200);
+
+    // Re-confirmar REALIZADO debe responder 409 WORK_ORDER_ALREADY_COMPLETED
+    const doneAgain = await fetch(
+      `${srv.baseUrl}/api/work-orders/${detailId}/status`,
+      {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${trabTok}`,
+        },
+        body: JSON.stringify({ estado: "REALIZADO" }),
+      },
+    );
+    expect(doneAgain.status).toBe(409);
+
+    // Cancelar venta bloquea transición sobre otra orden -> 409 SALE_CANCELLED
+    const s2 = (
+      await (
+        await fetch(`${srv.baseUrl}/api/sales`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${secTok}`,
+          },
+          body: JSON.stringify({
+            fechaVenta: "2026-11-26",
+            items: [{ servicioId: 2, trabajadorId: 1 }],
+          }),
+        })
+      ).json()
+    ).sale;
+
+    await fetch(`${srv.baseUrl}/api/sales/${s2.id}/cancel`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminTok}`,
+      },
+      body: JSON.stringify({ motivo: "Cancelación de prueba" }),
+    });
+
+    const cancelledOrderPatch = await fetch(
+      `${srv.baseUrl}/api/work-orders/${s2.detalles[0].id}/status`,
+      {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${trabTok}`,
+        },
+        body: JSON.stringify({ estado: "REALIZADO" }),
+      },
+    );
+    expect(cancelledOrderPatch.status).toBe(409);
+
+    // Filtro combinado status=REALIZADO&workerId=1
+    const filtered = await (
+      await fetch(
+        `${srv.baseUrl}/api/work-orders?status=REALIZADO&workerId=1&from=2026-11-01&to=2026-12-31`,
+        { headers: { authorization: `Bearer ${adminTok}` } },
+      )
+    ).json();
+    expect(filtered.orders).toHaveLength(1);
+    expect(filtered.orders[0].id).toBe(detailId);
+  });
 });

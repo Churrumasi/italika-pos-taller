@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
+import { derivePaymentStatus } from "../../shared/finance.js";
 import type {
   ClientDTO,
-  PaymentStatus,
   SaleDTO,
   SaleDetailDTO,
   SaleStatus,
@@ -53,12 +53,6 @@ interface SaleDetailRow {
   fecha_programada: string | null;
   estado_servicio: ServiceExecutionStatus;
   fecha_realizacion: string | null;
-}
-
-function derivePaymentStatus(total: number, pagado: number): PaymentStatus {
-  if (total - pagado <= 0.001) return "LIQUIDADA";
-  if (pagado > 0.001) return "PARCIALMENTE_PAGADA";
-  return "PENDIENTE";
 }
 
 export class SalesRepository {
@@ -194,7 +188,70 @@ export class SalesRepository {
       )
       .all(...params) as unknown as SaleRow[];
 
-    return rows.map((row) => this.hydrateSale(row));
+    return this.hydrateSales(rows);
+  }
+
+  private hydrateSales(rows: SaleRow[]): SaleDTO[] {
+    if (rows.length === 0) return [];
+    const saleIds = rows.map((r) => r.id);
+    const placeholders = saleIds.map(() => "?").join(", ");
+    const detailRows = this.db
+      .prepare(
+        `SELECT vd.id, vd.venta_id, vd.servicio_id, vd.servicio_nombre_snap,
+                vd.precio_aplicado, vd.trabajador_id, t.nombre AS trabajador_nombre,
+                vd.fecha_programada, vd.estado_servicio, vd.fecha_realizacion
+         FROM venta_detalles vd
+         LEFT JOIN trabajadores t ON t.id = vd.trabajador_id
+         WHERE vd.venta_id IN (${placeholders})
+         ORDER BY vd.venta_id ASC, vd.id ASC`,
+      )
+      .all(...saleIds) as unknown as SaleDetailRow[];
+
+    const detailsBySale = new Map<number, SaleDetailDTO[]>();
+    for (const d of detailRows) {
+      const list = detailsBySale.get(d.venta_id) ?? [];
+      list.push({
+        id: d.id,
+        ventaId: d.venta_id,
+        servicioId: d.servicio_id,
+        servicioNombre: d.servicio_nombre_snap,
+        precioAplicado: d.precio_aplicado,
+        trabajadorId: d.trabajador_id,
+        trabajadorNombre: d.trabajador_nombre,
+        fechaProgramada: d.fecha_programada,
+        estadoServicio: d.estado_servicio,
+        fechaRealizacion: d.fecha_realizacion,
+      });
+      detailsBySale.set(d.venta_id, list);
+    }
+
+    return rows.map((row) => {
+      const detalles = detailsBySale.get(row.id) ?? [];
+      const pagado = Math.max(0, Number(row.pagado.toFixed(2)));
+      const saldoPendiente = Math.max(
+        0,
+        Number((row.total - pagado).toFixed(2)),
+      );
+      return {
+        id: row.id,
+        folio: row.folio,
+        clienteId: row.cliente_id,
+        clienteNombre: row.cliente_nombre,
+        registradoPor: row.registrado_por,
+        registradoPorNombre: row.registrado_por_nombre,
+        fechaVenta: row.fecha_venta,
+        subtotal: row.subtotal,
+        descuentoAutorizado: row.descuento_autorizado,
+        total: row.total,
+        pagado,
+        saldoPendiente,
+        estadoVenta: row.estado_venta,
+        estadoPago: derivePaymentStatus(row.total, pagado),
+        motivoCancelacion: row.motivo_cancelacion,
+        canceladoEn: row.cancelado_en,
+        detalles,
+      };
+    });
   }
 
   findSaleById(id: number): SaleDTO | undefined {
@@ -211,57 +268,7 @@ export class SalesRepository {
          WHERE v.id = ?`,
       )
       .get(id) as SaleRow | undefined;
-    return row ? this.hydrateSale(row) : undefined;
-  }
-
-  private hydrateSale(row: SaleRow): SaleDTO {
-    const detailRows = this.db
-      .prepare(
-        `SELECT vd.id, vd.venta_id, vd.servicio_id, vd.servicio_nombre_snap,
-                vd.precio_aplicado, vd.trabajador_id, t.nombre AS trabajador_nombre,
-                vd.fecha_programada, vd.estado_servicio, vd.fecha_realizacion
-         FROM venta_detalles vd
-         LEFT JOIN trabajadores t ON t.id = vd.trabajador_id
-         WHERE vd.venta_id = ?
-         ORDER BY vd.id ASC`,
-      )
-      .all(row.id) as unknown as SaleDetailRow[];
-
-    const detalles: SaleDetailDTO[] = detailRows.map((d) => ({
-      id: d.id,
-      ventaId: d.venta_id,
-      servicioId: d.servicio_id,
-      servicioNombre: d.servicio_nombre_snap,
-      precioAplicado: d.precio_aplicado,
-      trabajadorId: d.trabajador_id,
-      trabajadorNombre: d.trabajador_nombre,
-      fechaProgramada: d.fecha_programada,
-      estadoServicio: d.estado_servicio,
-      fechaRealizacion: d.fecha_realizacion,
-    }));
-
-    const pagado = Math.max(0, Number(row.pagado.toFixed(2)));
-    const saldoPendiente = Math.max(0, Number((row.total - pagado).toFixed(2)));
-
-    return {
-      id: row.id,
-      folio: row.folio,
-      clienteId: row.cliente_id,
-      clienteNombre: row.cliente_nombre,
-      registradoPor: row.registrado_por,
-      registradoPorNombre: row.registrado_por_nombre,
-      fechaVenta: row.fecha_venta,
-      subtotal: row.subtotal,
-      descuentoAutorizado: row.descuento_autorizado,
-      total: row.total,
-      pagado,
-      saldoPendiente,
-      estadoVenta: row.estado_venta,
-      estadoPago: derivePaymentStatus(row.total, pagado),
-      motivoCancelacion: row.motivo_cancelacion,
-      canceladoEn: row.cancelado_en,
-      detalles,
-    };
+    return row ? this.hydrateSales([row])[0] : undefined;
   }
 
   createSale(params: {
