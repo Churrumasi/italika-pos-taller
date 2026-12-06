@@ -45,6 +45,13 @@ export class WorkOrdersService {
         "No es posible actualizar un servicio ligado a una venta cancelada.",
       );
     }
+    if (order.estadoServicio === "REALIZADO" && input.estado === "REALIZADO") {
+      throw new AppError(
+        409,
+        "WORK_ORDER_ALREADY_COMPLETED",
+        "El servicio ya fue confirmado como realizado.",
+      );
+    }
 
     const canUpdateAll = actor.permisos.includes("work:update");
     if (!canUpdateAll) {

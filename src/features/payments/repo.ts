@@ -1,9 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
+import { derivePaymentStatus } from "../../shared/finance.js";
 import type {
   PaymentAccountSummaryDTO,
   PaymentDTO,
   PaymentMethod,
-  PaymentStatus,
   ReceiptDTO,
   SaleStatus,
   ServiceExecutionStatus,
@@ -41,12 +41,6 @@ interface ReceiptItemRow {
   estado_servicio: ServiceExecutionStatus;
 }
 
-function derivePaymentStatus(total: number, pagado: number): PaymentStatus {
-  if (total - pagado <= 0.001) return "LIQUIDADA";
-  if (pagado > 0.001) return "PARCIALMENTE_PAGADA";
-  return "PENDIENTE";
-}
-
 export class PaymentsRepository {
   constructor(private readonly db: DatabaseSync) {}
 
@@ -65,21 +59,30 @@ export class PaymentsRepository {
       )
       .all() as unknown as AccountRow[];
 
-    return rows.map((r) => {
-      const pagado = Math.max(0, Number(r.pagado.toFixed(2)));
-      const saldoPendiente = Math.max(0, Number((r.total - pagado).toFixed(2)));
-      return {
-        ventaId: r.venta_id,
-        folio: r.folio,
-        fechaVenta: r.fecha_venta,
-        clienteNombre: r.cliente_nombre,
-        total: r.total,
-        pagado,
-        saldoPendiente,
-        estadoVenta: r.estado_venta,
-        estadoPago: derivePaymentStatus(r.total, pagado),
-      };
-    });
+    return rows.map((r) => this.mapAccountSummary(r));
+  }
+
+  private mapAccountSummary(r: AccountRow): PaymentAccountSummaryDTO {
+    const pagado = Math.max(0, Number(r.pagado.toFixed(2)));
+    const saldoPendiente = Math.max(0, Number((r.total - pagado).toFixed(2)));
+    return {
+      ventaId: r.venta_id,
+      folio: r.folio,
+      fechaVenta: r.fecha_venta,
+      clienteNombre: r.cliente_nombre,
+      total: r.total,
+      pagado,
+      saldoPendiente,
+      estadoVenta: r.estado_venta,
+      estadoPago: derivePaymentStatus(r.total, pagado),
+    };
+  }
+
+  findAccountSummaryBySaleId(
+    ventaId: number,
+  ): PaymentAccountSummaryDTO | undefined {
+    const row = this.findSaleAccount(ventaId);
+    return row ? this.mapAccountSummary(row) : undefined;
   }
 
   findSaleAccount(ventaId: number): AccountRow | undefined {
@@ -121,6 +124,29 @@ export class PaymentsRepository {
     }));
   }
 
+  findPaymentById(id: number): PaymentDTO | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT p.id, p.venta_id, p.monto, p.tipo, p.metodo_pago,
+                p.fecha_pago, p.registrado_por, u.nombre AS registrado_por_nombre
+         FROM pagos p
+         JOIN usuarios u ON u.id = p.registrado_por
+         WHERE p.id = ?`,
+      )
+      .get(id) as PaymentRow | undefined;
+    if (!row) return undefined;
+    return {
+      id: row.id,
+      ventaId: row.venta_id,
+      monto: row.monto,
+      tipo: row.tipo,
+      metodoPago: row.metodo_pago,
+      fechaPago: row.fecha_pago,
+      registradoPor: row.registrado_por,
+      registradoPorNombre: row.registrado_por_nombre,
+    };
+  }
+
   insertPayment(params: {
     ventaId: number;
     monto: number;
@@ -143,9 +169,7 @@ export class PaymentsRepository {
         params.registradoPor,
       );
     const id = Number(res.lastInsertRowid);
-    const created = this.listPaymentsBySale(params.ventaId).find(
-      (p) => p.id === id,
-    );
+    const created = this.findPaymentById(id);
     if (!created) throw new Error("No se pudo recuperar el pago registrado.");
     return created;
   }

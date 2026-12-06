@@ -27,6 +27,18 @@ export class CommissionsService {
   }
 
   createRule(input: CreateCommissionRuleInput): CommissionRuleDTO {
+    if (
+      input.trabajadorId !== null &&
+      !this.repo.workerExists(input.trabajadorId)
+    ) {
+      throw new AppError(404, "WORKER_NOT_FOUND", "Trabajador no encontrado.");
+    }
+    if (
+      input.servicioId !== null &&
+      !this.repo.serviceExists(input.servicioId)
+    ) {
+      throw new AppError(404, "SERVICE_NOT_FOUND", "Servicio no encontrado.");
+    }
     return this.repo.createRule(input);
   }
 

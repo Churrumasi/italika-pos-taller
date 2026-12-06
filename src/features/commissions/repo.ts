@@ -113,6 +113,44 @@ export class CommissionsRepository {
     }));
   }
 
+  workerExists(id: number): boolean {
+    const row = this.db
+      .prepare("SELECT 1 AS found FROM trabajadores WHERE id = ?")
+      .get(id) as { found: number } | undefined;
+    return row !== undefined;
+  }
+
+  serviceExists(id: number): boolean {
+    const row = this.db
+      .prepare("SELECT 1 AS found FROM servicios WHERE id = ?")
+      .get(id) as { found: number } | undefined;
+    return row !== undefined;
+  }
+
+  findRuleById(id: number): CommissionRuleDTO | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT rc.id, rc.trabajador_id, t.nombre AS trabajador_nombre,
+                rc.servicio_id, s.nombre AS servicio_nombre,
+                rc.porcentaje, rc.activo
+         FROM reglas_comision rc
+         LEFT JOIN trabajadores t ON t.id = rc.trabajador_id
+         LEFT JOIN servicios s ON s.id = rc.servicio_id
+         WHERE rc.id = ?`,
+      )
+      .get(id) as RuleRow | undefined;
+    if (!row) return undefined;
+    return {
+      id: row.id,
+      trabajadorId: row.trabajador_id,
+      trabajadorNombre: row.trabajador_nombre,
+      servicioId: row.servicio_id,
+      servicioNombre: row.servicio_nombre,
+      porcentaje: row.porcentaje,
+      activo: row.activo === 1,
+    };
+  }
+
   createRule(input: CreateCommissionRuleInput): CommissionRuleDTO {
     this.db
       .prepare(
@@ -130,7 +168,7 @@ export class CommissionsRepository {
       )
       .run(input.trabajadorId, input.servicioId, input.porcentaje);
     const id = Number(res.lastInsertRowid);
-    const created = this.listRules().find((r) => r.id === id);
+    const created = this.findRuleById(id);
     if (!created) throw new Error("No se pudo recuperar la regla creada.");
     return created;
   }

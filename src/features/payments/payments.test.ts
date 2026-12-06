@@ -203,4 +203,120 @@ describe("payments slice (M3 · H3.1–H3.5)", () => {
     );
     expect(payCancelled.status).toBe(409);
   });
+
+  it("reembolsa dentro de lo cobrado, rechaza exceso/liquidada/monto<=0 y expone resumen y 404", async () => {
+    const srv = await startTestServer();
+    cleanups.push(srv.close);
+
+    const adminTok = await getToken(
+      srv.baseUrl,
+      "admin@svas.local",
+      "Admin123!",
+    );
+    const secTok = await getToken(
+      srv.baseUrl,
+      "secretaria@svas.local",
+      "Secre123!",
+    );
+
+    const { sale } = await (
+      await fetch(`${srv.baseUrl}/api/sales`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${secTok}`,
+        },
+        body: JSON.stringify({ items: [{ servicioId: 1, trabajadorId: 1 }] }),
+      })
+    ).json();
+
+    // Monto <= 0 rechazado
+    const zeroPay = await fetch(
+      `${srv.baseUrl}/api/sales/${sale.id}/payments`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${secTok}`,
+        },
+        body: JSON.stringify({ monto: 0, metodoPago: "EFECTIVO" }),
+      },
+    );
+    expect(zeroPay.status).toBe(400);
+
+    // Liquidar ($180)
+    const fullPay = await fetch(
+      `${srv.baseUrl}/api/sales/${sale.id}/payments`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${secTok}`,
+        },
+        body: JSON.stringify({ monto: 180, metodoPago: "EFECTIVO" }),
+      },
+    );
+    expect(fullPay.status).toBe(201);
+
+    // Pagar de nuevo sobre venta liquidada -> 409 SALE_ALREADY_PAID
+    const extraPay = await fetch(
+      `${srv.baseUrl}/api/sales/${sale.id}/payments`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${secTok}`,
+        },
+        body: JSON.stringify({ monto: 10, metodoPago: "EFECTIVO" }),
+      },
+    );
+    expect(extraPay.status).toBe(409);
+
+    // Reembolso superior a lo cobrado -> 400 REFUND_EXCEEDS_PAID
+    const badRefund = await fetch(
+      `${srv.baseUrl}/api/sales/${sale.id}/refunds`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${adminTok}`,
+        },
+        body: JSON.stringify({ monto: 200, metodoPago: "EFECTIVO" }),
+      },
+    );
+    expect(badRefund.status).toBe(400);
+
+    // Reembolso parcial válido ($80)
+    const okRefund = await fetch(
+      `${srv.baseUrl}/api/sales/${sale.id}/refunds`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${adminTok}`,
+        },
+        body: JSON.stringify({ monto: 80, metodoPago: "EFECTIVO" }),
+      },
+    );
+    expect(okRefund.status).toBe(201);
+    const refundBody = await okRefund.json();
+    expect(refundBody.account.pagado).toBe(100);
+    expect(refundBody.account.saldoPendiente).toBe(80);
+    expect(refundBody.account.estadoPago).toBe("PARCIALMENTE_PAGADA");
+
+    // Resumen general de pagos
+    const summaryRes = await fetch(`${srv.baseUrl}/api/payments/summary`, {
+      headers: { authorization: `Bearer ${secTok}` },
+    });
+    expect(summaryRes.status).toBe(200);
+    const summaryBody = await summaryRes.json();
+    expect(summaryBody.summaries).toHaveLength(1);
+    expect(summaryBody.summaries[0].estadoPago).toBe("PARCIALMENTE_PAGADA");
+
+    // Venta inexistente -> 404
+    const notFoundRec = await fetch(`${srv.baseUrl}/api/sales/9999/receipt`, {
+      headers: { authorization: `Bearer ${secTok}` },
+    });
+    expect(notFoundRec.status).toBe(404);
+  });
 });

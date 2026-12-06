@@ -161,4 +161,155 @@ describe("commissions slice (M5/M6 · H5.1–H6.5)", () => {
     expect(adminComm.totals.totalGeneral).toBe(0);
     expect(adminComm.movements).toHaveLength(4); // 2 devengadas + 2 ajustes
   });
+
+  it("BUG-04 & AL_LIQUIDAR: devuelve 404 ante FK inexistente, valida reglas, desactiva y revierte al reembolsar", async () => {
+    const srv = await startTestServer();
+    cleanups.push(srv.close);
+
+    const adminTok = await getToken(
+      srv.baseUrl,
+      "admin@svas.local",
+      "Admin123!",
+    );
+    const secTok = await getToken(
+      srv.baseUrl,
+      "secretaria@svas.local",
+      "Secre123!",
+    );
+
+    // Regla con trabajadorId inexistente -> 404 (antes 500)
+    const missingWorker = await fetch(`${srv.baseUrl}/api/commissions/rules`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminTok}`,
+      },
+      body: JSON.stringify({ trabajadorId: 9999, porcentaje: 15 }),
+    });
+    expect(missingWorker.status).toBe(404);
+
+    // Regla con servicioId inexistente -> 404
+    const missingService = await fetch(`${srv.baseUrl}/api/commissions/rules`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminTok}`,
+      },
+      body: JSON.stringify({ servicioId: 9999, porcentaje: 15 }),
+    });
+    expect(missingService.status).toBe(404);
+
+    // Regla vacía o tasa > 100 -> 400
+    const emptyRule = await fetch(`${srv.baseUrl}/api/commissions/rules`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminTok}`,
+      },
+      body: JSON.stringify({ porcentaje: 15 }),
+    });
+    expect(emptyRule.status).toBe(400);
+
+    const overRate = await fetch(`${srv.baseUrl}/api/commissions/rules`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminTok}`,
+      },
+      body: JSON.stringify({ trabajadorId: 1, porcentaje: 120 }),
+    });
+    expect(overRate.status).toBe(400);
+
+    // Crear y desactivar regla -> segundo DELETE devuelve 404
+    const createdRule = await fetch(`${srv.baseUrl}/api/commissions/rules`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminTok}`,
+      },
+      body: JSON.stringify({ servicioId: 1, porcentaje: 12 }),
+    });
+    expect(createdRule.status).toBe(201);
+    const ruleId = (await createdRule.json()).rule.id as number;
+
+    const del1 = await fetch(`${srv.baseUrl}/api/commissions/rules/${ruleId}`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${adminTok}` },
+    });
+    expect(del1.status).toBe(200);
+
+    const del2 = await fetch(`${srv.baseUrl}/api/commissions/rules/${ruleId}`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${adminTok}` },
+    });
+    expect(del2.status).toBe(404);
+
+    // Configurar AL_LIQUIDAR y base COBRADO_REAL
+    await fetch(`${srv.baseUrl}/api/commissions/config`, {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminTok}`,
+      },
+      body: JSON.stringify({
+        disparadorTrabajador: "AL_LIQUIDAR",
+        disparadorSecretaria: "AL_LIQUIDAR",
+        baseElegible: "COBRADO_REAL",
+        secSoloVentasPropias: true,
+        tasaTrabajadorGlobal: 10,
+        tasaSecretariaGlobal: 5,
+      }),
+    });
+
+    const { sale } = await (
+      await fetch(`${srv.baseUrl}/api/sales`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${secTok}`,
+        },
+        body: JSON.stringify({ items: [{ servicioId: 1, trabajadorId: 1 }] }),
+      })
+    ).json();
+
+    // Liquidar $180 devenga 10% ($18) + 5% ($9) = $27
+    await fetch(`${srv.baseUrl}/api/sales/${sale.id}/payments`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${secTok}`,
+      },
+      body: JSON.stringify({ monto: 180, metodoPago: "EFECTIVO" }),
+    });
+
+    const midComm = await (
+      await fetch(`${srv.baseUrl}/api/commissions`, {
+        headers: { authorization: `Bearer ${adminTok}` },
+      })
+    ).json();
+    expect(midComm.totals.totalGeneral).toBe(27);
+
+    // Reembolso total ($180) revierte con AJUSTE_REEMBOLSO dejando neto en $0
+    await fetch(`${srv.baseUrl}/api/sales/${sale.id}/refunds`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminTok}`,
+      },
+      body: JSON.stringify({ monto: 180, metodoPago: "EFECTIVO" }),
+    });
+
+    const endComm = await (
+      await fetch(`${srv.baseUrl}/api/commissions`, {
+        headers: { authorization: `Bearer ${adminTok}` },
+      })
+    ).json();
+    expect(endComm.totals.totalGeneral).toBe(0);
+    expect(
+      endComm.movements.some(
+        (m: { tipoMovimiento: string }) =>
+          m.tipoMovimiento === "AJUSTE_REEMBOLSO",
+      ),
+    ).toBe(true);
+  });
 });

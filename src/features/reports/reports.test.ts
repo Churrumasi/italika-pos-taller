@@ -188,4 +188,33 @@ describe("reports slice (M7 · H7.1–H7.5)", () => {
     expect(csv).toContain("TRABAJADOR");
     expect(csv).toContain("SECRETARIA");
   });
+
+  it("bloquea rol TRABAJADOR (403) y exporta CSV en los 4 tipos de reporte", async () => {
+    const srv = await startTestServer();
+    cleanups.push(srv.close);
+
+    const adminTok = await getToken(
+      srv.baseUrl,
+      "admin@svas.local",
+      "Admin123!",
+    );
+    const trabTok = await getToken(
+      srv.baseUrl,
+      "trabajador@svas.local",
+      "Trab123!",
+    );
+
+    const trabRep = await fetch(`${srv.baseUrl}/api/reports/income`, {
+      headers: { authorization: `Bearer ${trabTok}` },
+    });
+    expect(trabRep.status).toBe(403);
+
+    for (const type of ["sales", "services", "income", "commissions"]) {
+      const res = await fetch(`${srv.baseUrl}/api/reports/${type}/export`, {
+        headers: { authorization: `Bearer ${adminTok}` },
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("text/csv");
+    }
+  });
 });

@@ -17,7 +17,8 @@
     "secrets:check": "node scripts/secret-scan.mjs",
     "test": "vitest run",
     "check": "npm run lint && npm run typecheck && npm run arch:check && npm run secrets:check && npm test",
-    "test:smoke": "tsx scripts/smoke.ts"
+    "test:smoke": "tsx scripts/smoke.ts",
+    "bench:perf": "tsx scripts/perf-benchmark.ts"
   },
   "dependencies": {
     "express": "^5.1.0",
